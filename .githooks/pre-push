@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+
+changelog=CHANGELOG.md
+today=$(date +%F)
+heading="## $today"
+
+if [ ! -f "$changelog" ]; then
+  printf '%s\n' "Push blocked: $changelog is missing. Add a dated changelog entry before pushing." >&2
+  exit 1
+fi
+
+if ! grep -Fxq "$heading" "$changelog"; then
+  printf '%s\n' "Push blocked: add the heading '$heading' to $changelog before pushing." >&2
+  exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$local_sha" ] || continue
+  case "$local_sha" in
+    *0000000000000000000000000000000000000000) continue ;;
+  esac
+
+  if [ -z "$remote_sha" ] || printf '%s' "$remote_sha" | grep -Eq '^0+$'; then
+    changed_files=$(git log --format= --name-only "$local_sha")
+  else
+    changed_files=$(git log --format= --name-only "$remote_sha..$local_sha")
+  fi
+
+  if ! printf '%s\n' "$changed_files" | grep -Fxq "$changelog"; then
+    printf '%s\n' "Push blocked for $local_ref: the outgoing commits do not update $changelog." >&2
+    exit 1
+  fi
+done
+
+exit 0
